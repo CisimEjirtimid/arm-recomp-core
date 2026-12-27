@@ -1,7 +1,20 @@
 # arm-recomp-core
 
+Current licensing and the grant for existing owner contributions are documented in [LICENSE-SCOPE.md](LICENSE-SCOPE.md).
+
 Shared ARM recompiler architecture core used by ARM-based recompilation
 projects.
+
+`include/arm_recomp/alu.hpp` provides inline C++17 arithmetic, condition,
+shift/rotate and sign-extension primitives. The existing common and GBA
+profiles use this same implementation. Direct consumers may keep their own
+instruction descriptors, profile exclusions, state layouts and carry-action
+encodings while using the primitives without runtime dispatch or state copies.
+Condition evaluation retains lazy flag access for packed state views.
+Instruction operand helpers additionally preserve the carry-update action,
+encoded immediate count policy and low-byte register count policy. Their carry
+getter observes caller state only for RRX; full-width primitive shifts remain
+available for callers with that wider contract.
 
 This repository is a source package, not a standalone runtime. Consumers own
 their platform runtime ABI, memory map, generated dispatch tables, scheduler,
@@ -45,3 +58,24 @@ Runtime ABIs remain consumer-owned. NDS keeps `runtime_arm.h`, dual-CPU
 dispatch, CP15, live overlays, and bus fast paths in `ndsrecomp`; GBA keeps its
 runtime dispatch, symbol registration, overlay shims, and GBA bus/device model
 in `gbarecomp`.
+
+## Interpreter storage contracts
+
+The common interpreter retains the structured `CPUState` API. An overload
+accepts `PackedCpuStateView` over the shared C ABI `ArmCpuState`, using the
+same instruction implementation. The view aliases R0-R14 and bank arrays;
+PC and modeled CPSR bits are projected until `publish_control()` is called.
+Callers must publish at their existing observation boundaries. Bus callbacks
+see that published PC/CPSR, while multi-access instructions can expose partial
+general-register updates through canonical storage. The view must not outlive
+its backing state and cannot be copied or moved.
+
+The packed control projection drops unmodeled CPSR bits, matching the
+structured API. This is a caller-selected storage contract, not a new CPU
+model, timing model or automatic publication policy. The GBA profile remains
+independent.
+
+Configure with `-DARM_RECOMP_CORE_BUILD_TESTS=ON` to run `packed_state_test`
+through CTest. It compares both common storage contracts across all Thumb
+encodings, deterministic ARM samples, exception banks and bus control/cycle
+transcripts. Consumer scheduler/device integration remains a consumer test.
